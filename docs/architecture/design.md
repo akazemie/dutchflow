@@ -144,7 +144,7 @@ The interface uses a small React context and has no locale routes or additional 
 
 The application use case loads attempts since local midnight using the injected clock and sums their measured `durationMs`; legacy attempts without a duration contribute zero. It also loads learner attempt history and estimates each exercise type from the median recorded duration, falling back to 30 seconds for types without usable history. The session UI measures visible-tab time from exercise display to submission and caps each attempt at five minutes. Planning uses the selected exercise type's estimate against the remaining daily time. New skills are capped at ten per session independently of due reviews; review items remain limited only by the available time. Preferences show an approximate question count based on the median estimate across exercise types with observed history, or the 30-second fallback before practice history exists.
 
-After a planned session, Continue prepares another normal session against the remaining daily time. Only after the daily goal is reached does the session offer an extra set capped at ten questions; extra sets exclude matching and can be repeated.
+After a planned session, Continue prepares another normal session against the remaining daily time. The daily goal is considered reached when no candidate fits in the remaining time. At that point the session offers an extra set capped at ten questions; extra sets exclude matching and can be repeated.
 
 Playwright tests import backup fixtures through the real UI to set browser state. They run against the built static export using a file-serving test server that resolves exported route files and returns a real 404 for missing routes; production code has no test-only state controls.
 

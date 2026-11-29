@@ -41,7 +41,7 @@ async function importDailyGoalFixture(page: import("@playwright/test").Page) {
     const date = new Date();
     return new Date(date.getFullYear(), date.getMonth(), date.getDate()).toISOString();
   });
-  backup.snapshot.preferences.dailyLearningMinutes = 5;
+  backup.snapshot.preferences.dailyLearningMinutes = 10;
   backup.snapshot.attempts.push({
     id: "e2e-daily-goal-attempt",
     learnerId: "00000000-0000-4000-8000-000000000001",
@@ -54,7 +54,7 @@ async function importDailyGoalFixture(page: import("@playwright/test").Page) {
     answer: { type: "multiple-choice", optionId: "fiets" },
     correct: false,
     rating: "again",
-    durationMs: 300_000,
+    durationMs: 582_000,
     createdAt: now,
     updatedAt: now,
   });
@@ -78,7 +78,7 @@ async function importDailyGoalFixture(page: import("@playwright/test").Page) {
       request.onerror = () => reject(request.error);
     };
   }));
-  expect(importedDuration).toBe(300_000);
+  expect(importedDuration).toBe(582_000);
 }
 
 async function openExercise(
