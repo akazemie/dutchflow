@@ -25,6 +25,20 @@ describe("Dutch verb exercise evaluation", () => {
     });
   });
 
+  it("uses zijn for fietsen when the sentence names a destination", async () => {
+    const exercise = await verbsModule.createExercise("verb:fietsen", { focusId: "perfectum" });
+    assertTypedAnswer(exercise);
+
+    expect(exercise.acceptedAnswers).toContain("Ik ben naar het werk gefietst.");
+    await expect(verbsModule.evaluate(exercise, {
+      type: "typed-answer",
+      value: "Ik ben naar het werk gefietst.",
+    })).resolves.toMatchObject({
+      correct: true,
+      rating: "good",
+    });
+  });
+
   it("returns an again rating for an incorrect answer", async () => {
     const exercise = await verbsModule.createExercise("verb:lopen");
 

@@ -168,11 +168,11 @@
       },
       "forms": {
         "perfectum": {
-          "auxiliary": "hebben",
+          "auxiliary": "both",
           "participle": "gefietst",
           "examples": [
             {
-              "nl": "Ik heb naar het werk gefietst.",
+              "nl": "Ik ben naar het werk gefietst.",
               "en": "I have cycled to work"
             }
           ]
@@ -196,9 +196,9 @@
         }
       },
       "explanation": {
-        "en": "Fietsen is weak. Its stem ends in s, so the past and participle use -t.",
-        "nl": "Fietsen is zwak. De stam eindigt op s, dus de verleden tijd en het voltooid deelwoord krijgen -t.",
-        "fa": "فعل fietsen باقاعده است؛ چون ریشه به s ختم می‌شود، گذشته و اسم مفعول t می‌گیرند."
+        "en": "Fietsen is weak. Its stem ends in s, so the past and participle use -t. With a destination such as naar het werk, use zijn: Ik ben naar het werk gefietst.",
+        "nl": "Fietsen is zwak. De stam eindigt op s, dus de verleden tijd en het voltooid deelwoord krijgen -t. Bij een bestemming zoals naar het werk gebruik je zijn: Ik ben naar het werk gefietst.",
+        "fa": "فعل fietsen باقاعده است؛ چون ریشه به s ختم می‌شود، گذشته و اسم مفعول t می‌گیرند. با مقصدی مانند naar het werk از zijn استفاده می‌کنیم: Ik ben naar het werk gefietst."
       }
     },
     {
