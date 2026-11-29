@@ -45,9 +45,7 @@ export async function startSession(input: {
   const estimatedMinutesByExerciseType = input.estimatedMinutesByExerciseType
     ?? estimateMinutesByExerciseType([]);
   const remainingMinutes = input.preferences.dailyLearningMinutes - input.minutesSpentToday;
-  const isExtraSession = Boolean(input.extraSession && remainingMinutes <= 0);
-  const dailyGoalReached = !isExtraSession && remainingMinutes <= 0;
-  const effectiveBudgetMinutes = dailyGoalReached ? 0 : Math.max(0, remainingMinutes);
+  const effectiveBudgetMinutes = Math.max(0, remainingMinutes);
   const skillProgress = input.skillProgress ?? [];
   const knownSkills = new Set([
     ...(input.knownSkillIds ?? []),
@@ -91,7 +89,10 @@ export async function startSession(input: {
   const progressBySkill = new Map(skillProgress.map((progress) => [progress.skillId, progress]));
   const sessionSeed = sessionId;
   let candidateIndex = 0;
-  const prepareCandidates = (candidates: readonly SessionCandidate[]) => candidates.map((candidate) => {
+  const prepareCandidates = (
+    candidates: readonly SessionCandidate[],
+    isExtraSession = false,
+  ) => candidates.map((candidate) => {
     const seed = `${sessionSeed}:${candidate.skillId}:${candidateIndex++}`;
     const siblingSkills = skillsByItem.get(candidate.itemId) ?? input.module.listSkills(candidate.itemId);
     const declaredTypes = input.module.supportedExerciseTypes(candidate.itemId, candidate.focusId);
@@ -120,20 +121,31 @@ export async function startSession(input: {
       estimatedMinutes: estimatedMinutesByExerciseType[exerciseType],
     };
   });
-  const dueCandidates = prepareCandidates(input.dueReviews);
-  const newCandidates = prepareCandidates(eligibleNewItems);
-  const practiceCandidates = prepareCandidates(extraPracticeItems);
-  const candidatePools = {
-    dueReviews: dueCandidates,
-    newItems: newCandidates,
-    practiceItems: practiceCandidates,
-  };
-  let plan = planSession({
-    ...candidatePools,
-    strategy: input.preferences.exerciseStrategy,
-    timeBudgetMinutes: isExtraSession ? undefined : effectiveBudgetMinutes,
-    maxExercises: isExtraSession ? EXTRA_SESSION_QUESTION_LIMIT : undefined,
+  const prepareCandidatePools = (isExtraSession: boolean) => ({
+    dueReviews: prepareCandidates(input.dueReviews, isExtraSession),
+    newItems: prepareCandidates(eligibleNewItems, isExtraSession),
+    practiceItems: prepareCandidates(extraPracticeItems, isExtraSession),
   });
+  const normalCandidatePools = prepareCandidatePools(false);
+  const normalPlan = planSession({
+    ...normalCandidatePools,
+    strategy: input.preferences.exerciseStrategy,
+    timeBudgetMinutes: effectiveBudgetMinutes,
+  });
+  const hasCandidates = Object.values(normalCandidatePools).some((pool) => pool.length > 0);
+  const dailyGoalReached = remainingMinutes <= 0
+    || (remainingMinutes > 0 && hasCandidates && normalPlan.length === 0);
+  const isExtraSession = Boolean(input.extraSession && dailyGoalReached);
+  const candidatePools = isExtraSession
+    ? prepareCandidatePools(true)
+    : normalCandidatePools;
+  let plan = isExtraSession
+    ? planSession({
+      ...candidatePools,
+      strategy: input.preferences.exerciseStrategy,
+      maxExercises: EXTRA_SESSION_QUESTION_LIMIT,
+    })
+    : normalPlan;
   const processedMatchingGroups = new Set<string>();
   const coveredSkillKeys = new Set<string>();
 
@@ -209,6 +221,6 @@ export async function startSession(input: {
     skillProgress,
     session,
     effectiveBudgetMinutes,
-    dailyGoalReached,
+    dailyGoalReached: dailyGoalReached && !isExtraSession,
   };
 }

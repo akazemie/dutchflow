@@ -338,7 +338,7 @@ describe("startSession", () => {
     });
   });
 
-  it("allows planning with any positive daily time remaining", async () => {
+  it("marks the goal reached when remaining time cannot fit a candidate", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -359,6 +359,19 @@ describe("startSession", () => {
       dueReviews: [],
       minutesSpentToday: 10,
     });
+    const belowCheapestEstimate = await prepareSession({
+      module: verbsModule,
+      preferences,
+      dueReviews: [],
+      minutesSpentToday: 9.7,
+    });
+    const extraAfterNoFit = await prepareSession({
+      module: verbsModule,
+      preferences,
+      dueReviews: [],
+      minutesSpentToday: 9.7,
+      extraSession: true,
+    });
 
     expect(atBoundary).toMatchObject({
       dailyGoalReached: false,
@@ -370,6 +383,12 @@ describe("startSession", () => {
       effectiveBudgetMinutes: 0,
       plan: [],
     });
+    expect(belowCheapestEstimate).toMatchObject({
+      dailyGoalReached: true,
+      plan: [],
+    });
+    expect(extraAfterNoFit.dailyGoalReached).toBe(false);
+    expect(extraAfterNoFit.plan).toHaveLength(10);
   });
 
   it("plans ten questions without a daily time budget only after the daily goal", async () => {
