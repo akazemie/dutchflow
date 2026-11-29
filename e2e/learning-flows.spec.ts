@@ -42,6 +42,44 @@ async function expectSavedFeedback(page: import("@playwright/test").Page) {
   await expect(page.getByText("Your attempt is saved on this device.")).toBeVisible();
 }
 
+async function answerCurrentExercise(page: import("@playwright/test").Page) {
+  await expect(page.locator(".lesson-card .exercise-answer-form, .lesson-card .answer-form")).toBeVisible();
+  const radios = page.getByRole("radio");
+  if (await radios.count()) {
+    await expect(radios.first()).toBeEnabled();
+    await radios.first().check();
+  } else {
+    const availableWords = page.getByRole("list", { name: "Available words" });
+    if (await availableWords.count()) {
+      const words = availableWords.getByRole("button");
+      for (let index = await words.count(); index > 0; index -= 1) {
+        await words.first().click();
+      }
+    } else {
+      await page.getByRole("textbox").first().fill("test");
+    }
+  }
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expectSavedFeedback(page);
+}
+
+async function finishPlannedSession(page: import("@playwright/test").Page) {
+  for (;;) {
+    await answerCurrentExercise(page);
+    const nextButton = page.getByRole("button", { name: "Next exercise" });
+    if (await nextButton.count() === 0) break;
+
+    const sessionCount = await page.locator(".session-count").innerText();
+    await nextButton.click();
+    await expect(page.locator(".session-count")).not.toHaveText(sessionCount);
+    await expect(page.locator(".feedback")).toHaveCount(0);
+    await expect(page.locator(".lesson-card .exercise-answer-form, .lesson-card .answer-form")).toBeVisible();
+  }
+  await expect(
+    page.getByText("Would you like to continue practicing for 10 more questions?", { exact: true }),
+  ).toBeVisible();
+}
+
 test("serves exported routes and a real 404 response", async ({ request }) => {
   const home = await request.get("/");
   expect(home.status()).toBe(200);
@@ -77,6 +115,7 @@ test("persists preferences and applies the selected UI locale", async ({ page })
   await page.getByRole("button", { name: "Save preferences" }).click();
 
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
+  await expect(page.getByText("Komt overeen met 20 vragen", { exact: true })).toBeVisible();
   await expect(page.getByText("Op dit apparaat opgeslagen", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
@@ -189,4 +228,22 @@ test("completes a matching tap flow when all facets are due", async ({ page }) =
   }
   await page.getByRole("button", { name: "Check answer" }).click();
   await expectSavedFeedback(page);
+});
+
+test("asks to continue for ten questions after every completed practice session", async ({ page }) => {
+  await installStableIds(page);
+  await importFixture(page, "empty-v4.json");
+  await page.getByRole("slider").press("Home");
+  await expect(page.getByText("Equivalent to 10 questions", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible();
+  await page.goto("/learn/vocabulary/");
+  await finishPlannedSession(page);
+
+  const completedSessionCount = await page.locator(".session-count").innerText();
+  await page.getByRole("button", { name: "Continue with 10 questions" }).click();
+  await expect(page.locator(".session-count")).not.toHaveText(completedSessionCount);
+  await expect(page.locator(".feedback")).toHaveCount(0);
+  await expect(page.locator(".lesson-card .exercise-answer-form, .lesson-card .answer-form")).toBeVisible();
+  await finishPlannedSession(page);
 });

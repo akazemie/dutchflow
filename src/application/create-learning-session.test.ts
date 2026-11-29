@@ -150,7 +150,7 @@ describe("createLearningSession", () => {
       itemId: "verb:lopen",
       skillId: "verb:lopen:perfectum",
       focusId: "perfectum",
-      estimatedMinutes: 2,
+      estimatedMinutes: 0.5,
     }));
     expect(prepared.plan).not.toContainEqual(expect.objectContaining({ moduleId: "vocabulary" }));
   });

@@ -127,7 +127,7 @@ function matchingFacetsFixture(verbCount: number) {
     ...skill,
     moduleId: "verbs",
     itemId,
-    estimatedMinutes: 2,
+    estimatedMinutes: 0.5,
   }));
 
   return {
@@ -153,8 +153,8 @@ describe("startSession", () => {
 
     const session = await prepareSession({ module: verbsModule, preferences, dueReviews: [] });
 
-    expect(session.plan).toHaveLength(2);
-    expect(session.plan.every(({ itemId }) => itemId === "verb:lopen")).toBe(true);
+    expect(session.plan).toHaveLength(8);
+    expect(session.plan.map(({ itemId }) => itemId)).toContain("verb:lopen");
     expect(session.module.id).toBe("verbs");
   });
 
@@ -178,7 +178,7 @@ describe("startSession", () => {
     });
 
     expect(session.plan.map(({ skillId }) => skillId)).toContain("verb:lopen:perfectum");
-    expect(session.plan).toHaveLength(30);
+    expect(session.plan).toHaveLength(120);
   });
 
   it("uses listSkills instead of creating an exercise for every item and focus", async () => {
@@ -275,7 +275,6 @@ describe("startSession", () => {
     });
 
     expect(session.plan).not.toContainEqual(expect.objectContaining({ exerciseType: "matching" }));
-    expect(session.plan).toHaveLength(5);
   });
 
   it("plans matching when all three facets of one verb are due and collapses its siblings", async () => {
@@ -298,7 +297,7 @@ describe("startSession", () => {
     });
 
     expect(session.plan).toEqual([
-      expect.objectContaining({ itemId, exerciseType: "matching", estimatedMinutes: 6 }),
+      expect.objectContaining({ itemId, exerciseType: "matching", estimatedMinutes: 1.5 }),
     ]);
     expect(session.session).toMatchObject({
       id: "session-test",
@@ -312,7 +311,7 @@ describe("startSession", () => {
     });
   });
 
-  it("treats less than two remaining minutes as goal reached, but allows exactly two", async () => {
+  it("treats less than one question of remaining time as goal reached", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -325,18 +324,18 @@ describe("startSession", () => {
       module: verbsModule,
       preferences,
       dueReviews: [],
-      minutesSpentToday: 8,
+      minutesSpentToday: 9.5,
     });
     const belowBoundary = await prepareSession({
       module: verbsModule,
       preferences,
       dueReviews: [],
-      minutesSpentToday: 8.001,
+      minutesSpentToday: 9.501,
     });
 
     expect(atBoundary).toMatchObject({
       dailyGoalReached: false,
-      effectiveBudgetMinutes: 2,
+      effectiveBudgetMinutes: 0.5,
     });
     expect(atBoundary.plan).toHaveLength(1);
     expect(belowBoundary).toMatchObject({
@@ -346,7 +345,7 @@ describe("startSession", () => {
     });
   });
 
-  it("uses an exact five-minute extra-session budget and never selects matching", async () => {
+  it("plans ten questions in an extra session and never selects matching", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -354,15 +353,14 @@ describe("startSession", () => {
       dailyLearningMinutes: 60,
       updatedAt: "2026-11-22T12:00:00.000Z",
     };
-    const fixture = matchingFacetsFixture(1);
-    const itemId = fixture.items[0]!.id;
+    const fixture = matchingFacetsFixture(4);
 
     const session = await prepareSession({
       module: fixture.module,
       preferences,
-      dueReviews: fixture.dueReviews(itemId).map((candidate) => ({
+      dueReviews: fixture.items.flatMap(({ id }) => fixture.dueReviews(id)).map((candidate) => ({
         ...candidate,
-        estimatedMinutes: 1,
+        estimatedMinutes: 0.5,
       })),
       knownSkillIds: fixture.knownSkillIds,
       skillProgress: fixture.skillProgress,
@@ -372,9 +370,9 @@ describe("startSession", () => {
 
     expect(session.effectiveBudgetMinutes).toBe(5);
     expect(session.dailyGoalReached).toBe(false);
-    expect(session.plan.length).toBeGreaterThan(0);
+    expect(session.plan).toHaveLength(10);
     expect(session.plan.some((candidate) => candidate.exerciseType === "matching")).toBe(false);
-    expect(session.plan.reduce((total, candidate) => total + candidate.estimatedMinutes, 0)).toBeLessThanOrEqual(5);
+    expect(session.plan.reduce((total, candidate) => total + candidate.estimatedMinutes, 0)).toBe(5);
   });
 
   it("does not offer matching when its triple estimate exceeds the daily budget", async () => {
