@@ -11,6 +11,7 @@ export interface LearningRuntime {
   loadLearningModule(moduleId: string): Promise<LearningModule>;
   getPreferences(): Promise<LearnerPreferences>;
   updatePreferences(changes: LearnerPreferenceChanges): Promise<LearnerPreferences>;
+  getEstimatedMinutesPerQuestion(): Promise<number>;
   getProgress(): Promise<SkillProgress[]>;
   getDueReviews(): Promise<ReviewSchedule[]>;
   exportData(): Promise<string>;

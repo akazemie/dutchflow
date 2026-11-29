@@ -27,6 +27,30 @@ describe("planSession", () => {
     expect(newFirst.map(({ skillId }) => skillId)).toEqual(["new-1", "new-2"]);
   });
 
+  it.each(["balanced", "review-first", "new-first"] as const)(
+    "caps new skills at ten independently of reviews with the %s strategy",
+    (strategy) => {
+      const manyDue = Array.from({ length: 15 }, (_, index) => ({
+        ...due[0]!,
+        skillId: `due-${index + 1}`,
+      }));
+      const manyNew = Array.from({ length: 15 }, (_, index) => ({
+        ...fresh[0]!,
+        skillId: `new-${index + 1}`,
+      }));
+      const plan = planSession({
+        dueReviews: manyDue,
+        newItems: manyNew,
+        strategy,
+        timeBudgetMinutes: 100,
+      });
+
+      expect(plan.filter(({ skillId }) => skillId.startsWith("due-"))).toHaveLength(15);
+      expect(plan.filter(({ skillId }) => skillId.startsWith("new-"))).toHaveLength(10);
+      expect(plan[0]?.skillId.startsWith(strategy === "new-first" ? "new-" : "due-")).toBe(true);
+    },
+  );
+
   it("adds already learned skills as fallback practice after due and new items", () => {
     const plan = planSession({
       dueReviews: [], newItems: [], practiceItems: practice, strategy: "balanced", timeBudgetMinutes: 2,

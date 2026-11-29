@@ -9,7 +9,7 @@ import { createExerciseId } from "@/learning/core/create-exercise-id";
 import type { ExplanationLanguage } from "@/learning/core/preferences";
 import { chooseExerciseType } from "@/learning/exercises/choose-exercise-type";
 import { filterEligibleExerciseTypes } from "@/learning/planning/matching-candidates";
-import { EXTRA_SESSION_MINUTES, questionsForMinutes } from "@/learning/planning/session-budget";
+import { EXTRA_SESSION_QUESTION_LIMIT } from "@/learning/planning/session-budget";
 import type { SessionCandidate } from "@/learning/planning/session-planner";
 import type { PreparedLearningSession } from "@/application/start-session";
 import { learningModuleRegistry } from "@/learning/modules/registry";
@@ -25,6 +25,10 @@ interface LearningSessionProps {
 interface PreparedSessionView {
   items: LearningItem[];
   exercise: LearningExercise | null;
+}
+
+interface SessionActivationOptions {
+  extraSession?: boolean;
 }
 
 async function materializeSession(session: PreparedLearningSession): Promise<PreparedSessionView> {
@@ -43,7 +47,6 @@ async function materializeSession(session: PreparedLearningSession): Promise<Pre
 export function LearningSession({ moduleId }: LearningSessionProps) {
   const runtime = useLearningRuntime();
   const { t } = useI18n();
-  const extraSessionQuestions = questionsForMinutes(EXTRA_SESSION_MINUTES);
   const [module, setModule] = useState<LearningModule | null>(null);
   const [items, setItems] = useState<LearningItem[]>([]);
   const [skillProgress, setSkillProgress] = useState<SkillProgress[]>([]);
@@ -51,6 +54,7 @@ export function LearningSession({ moduleId }: LearningSessionProps) {
   const [sessionIndex, setSessionIndex] = useState(0);
   const [learningSession, setLearningSession] = useState<LearningSession | null>(null);
   const [isPlannedExercise, setIsPlannedExercise] = useState(false);
+  const [isExtraSession, setIsExtraSession] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState("perfectum");
   const [explanationLanguage, setExplanationLanguage] = useState<ExplanationLanguage>("en");
@@ -66,12 +70,14 @@ export function LearningSession({ moduleId }: LearningSessionProps) {
   const activateSession = useCallback((
     session: PreparedLearningSession,
     view: PreparedSessionView,
+    options: SessionActivationOptions = {},
   ) => {
     setModule(session.module);
     setItems(view.items);
     setPlan(session.plan);
     setSessionIndex(0);
     setLearningSession(session.session);
+    setIsExtraSession(options.extraSession ?? false);
     setExplanationLanguage(session.preferences.explanationLanguage);
     setEmptySession(session.plan.length === 0);
     setDailyGoalReached(session.dailyGoalReached);
@@ -128,15 +134,30 @@ export function LearningSession({ moduleId }: LearningSessionProps) {
   }, [exercise, timer]);
 
   async function startExtraSession() {
-    if (!runtime || isSaving) return;
+    if (!runtime || (!dailyGoalReached && !isExtraSession) || isSaving) return;
     setIsSaving(true);
     setError(null);
     try {
       const session = await runtime.createSession(moduleId, { extraSession: true });
       const view = await materializeSession(session);
-      activateSession(session, view);
+      activateSession(session, view, { extraSession: true });
     } catch {
       setError("session.error.extra");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function continuePractice() {
+    if (!runtime || isSaving) return;
+    setIsSaving(true);
+    setError(null);
+    try {
+      const session = await runtime.createSession(moduleId);
+      const view = await materializeSession(session);
+      activateSession(session, view);
+    } catch {
+      setError("session.error.continue");
     } finally {
       setIsSaving(false);
     }
@@ -268,9 +289,9 @@ export function LearningSession({ moduleId }: LearningSessionProps) {
         <div className="empty-session-actions">
           {dailyGoalReached && !continuePromptDismissed && (
             <>
-              <p>{t("session.continuePrompt", { questions: extraSessionQuestions })}</p>
+              <p>{t("session.extraContinuePrompt", { questions: EXTRA_SESSION_QUESTION_LIMIT })}</p>
               <button className="primary-button" disabled={isSaving} onClick={() => void startExtraSession()} type="button">
-                {t("session.continuePractice", { questions: extraSessionQuestions })}
+                {t("session.extraContinuePractice", { questions: EXTRA_SESSION_QUESTION_LIMIT })}
               </button>
               <button className="secondary-button" onClick={() => setContinuePromptDismissed(true)} type="button">
                 {t("session.finishNow")}
@@ -365,12 +386,21 @@ export function LearningSession({ moduleId }: LearningSessionProps) {
               <p className="session-complete">
                 {continuePromptDismissed
                   ? t("session.finished")
-                  : t("session.continuePrompt", { questions: extraSessionQuestions })}
+                  : t(isExtraSession ? "session.extraContinuePrompt" : "session.continuePrompt", {
+                    questions: EXTRA_SESSION_QUESTION_LIMIT,
+                  })}
               </p>
               {!continuePromptDismissed && (
                 <div className="empty-session-actions">
-                  <button className="primary-button" disabled={isSaving} onClick={() => void startExtraSession()} type="button">
-                    {t("session.continuePractice", { questions: extraSessionQuestions })}
+                  <button
+                    className="primary-button"
+                    disabled={isSaving}
+                    onClick={() => void (isExtraSession ? startExtraSession() : continuePractice())}
+                    type="button"
+                  >
+                    {t(isExtraSession ? "session.extraContinuePractice" : "session.continuePractice", {
+                      questions: EXTRA_SESSION_QUESTION_LIMIT,
+                    })}
                   </button>
                   <button className="secondary-button" onClick={() => setContinuePromptDismissed(true)} type="button">
                     {t("session.finishNow")}

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 async function installStableIds(page: import("@playwright/test").Page, firstId = 1) {
@@ -25,6 +26,59 @@ async function importFixture(page: import("@playwright/test").Page, fixture: str
   );
   await reload;
   await expect(page.getByLabel("Explanation language")).toBeVisible();
+}
+
+async function importDailyGoalFixture(page: import("@playwright/test").Page) {
+  await page.goto("/settings/");
+  const fixturePath = join(process.cwd(), "e2e", "fixtures", "empty-v4.json");
+  const backup = JSON.parse(await readFile(fixturePath, "utf8")) as {
+    snapshot: {
+      preferences: { dailyLearningMinutes: number };
+      attempts: Array<Record<string, unknown>>;
+    };
+  };
+  const now = await page.evaluate(() => {
+    const date = new Date();
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).toISOString();
+  });
+  backup.snapshot.preferences.dailyLearningMinutes = 5;
+  backup.snapshot.attempts.push({
+    id: "e2e-daily-goal-attempt",
+    learnerId: "00000000-0000-4000-8000-000000000001",
+    skillId: "vocabulary:boek:meaning",
+    skillIds: ["vocabulary:boek:meaning"],
+    sessionId: null,
+    contentId: "vocabulary:boek",
+    moduleId: "vocabulary",
+    exerciseType: "multiple-choice",
+    answer: { type: "multiple-choice", optionId: "fiets" },
+    correct: false,
+    rating: "again",
+    durationMs: 300_000,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const reload = page.waitForEvent("load");
+  await page.getByLabel("Choose DutchFlow backup file").setInputFiles({
+    name: "daily-goal-v4.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await reload;
+  await expect(page.getByLabel("Explanation language")).toBeVisible();
+  const importedDuration = await page.evaluate(() => new Promise<number | undefined>((resolve, reject) => {
+    const opening = indexedDB.open("dutchflow");
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const request = opening.result
+        .transaction("exerciseAttempts", "readonly")
+        .objectStore("exerciseAttempts")
+        .get("e2e-daily-goal-attempt");
+      request.onsuccess = () => resolve(request.result?.durationMs);
+      request.onerror = () => reject(request.error);
+    };
+  }));
+  expect(importedDuration).toBe(300_000);
 }
 
 async function openExercise(
@@ -63,7 +117,7 @@ async function answerCurrentExercise(page: import("@playwright/test").Page) {
   await expectSavedFeedback(page);
 }
 
-async function finishPlannedSession(page: import("@playwright/test").Page) {
+async function finishPlannedSession(page: import("@playwright/test").Page, prompt: string) {
   for (;;) {
     await answerCurrentExercise(page);
     const nextButton = page.getByRole("button", { name: "Next exercise" });
@@ -75,9 +129,7 @@ async function finishPlannedSession(page: import("@playwright/test").Page) {
     await expect(page.locator(".feedback")).toHaveCount(0);
     await expect(page.locator(".lesson-card .exercise-answer-form, .lesson-card .answer-form")).toBeVisible();
   }
-  await expect(
-    page.getByText("Would you like to continue practicing for 10 more questions?", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(prompt, { exact: true })).toBeVisible();
 }
 
 test("serves exported routes and a real 404 response", async ({ request }) => {
@@ -115,7 +167,7 @@ test("persists preferences and applies the selected UI locale", async ({ page })
   await page.getByRole("button", { name: "Save preferences" }).click();
 
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
-  await expect(page.getByText("Komt overeen met 20 vragen", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ongeveer 20 vragen", { exact: true })).toBeVisible();
   await expect(page.getByText("Op dit apparaat opgeslagen", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "nl");
@@ -230,20 +282,31 @@ test("completes a matching tap flow when all facets are due", async ({ page }) =
   await expectSavedFeedback(page);
 });
 
-test("asks to continue for ten questions after every completed practice session", async ({ page }) => {
+test("continues within the remaining daily time after a planned session", async ({ page }) => {
   await installStableIds(page);
   await importFixture(page, "empty-v4.json");
   await page.getByRole("slider").press("Home");
-  await expect(page.getByText("Equivalent to 10 questions", { exact: true })).toBeVisible();
+  await expect(page.getByText("About 10 questions", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible();
   await page.goto("/learn/vocabulary/");
-  await finishPlannedSession(page);
+  await finishPlannedSession(page, "Would you like to continue practicing with the time you have left?");
 
   const completedSessionCount = await page.locator(".session-count").innerText();
-  await page.getByRole("button", { name: "Continue with 10 questions" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator(".session-count")).not.toHaveText(completedSessionCount);
   await expect(page.locator(".feedback")).toHaveCount(0);
   await expect(page.locator(".lesson-card .exercise-answer-form, .lesson-card .answer-form")).toBeVisible();
-  await finishPlannedSession(page);
+  await finishPlannedSession(page, "Would you like to continue practicing with the time you have left?");
+});
+
+test("offers repeated ten-question extras only after reaching the daily goal", async ({ page }) => {
+  await installStableIds(page);
+  await importDailyGoalFixture(page);
+  await page.goto("/learn/vocabulary/");
+  await expect(page.getByText("You’ve reached today’s learning-time goal.")).toBeVisible();
+  await expect(page.getByText("Would you like to continue with 10 extra questions?")).toBeVisible();
+  await page.getByRole("button", { name: "Continue with 10 extra questions" }).click();
+  await expect(page.locator(".session-count")).toHaveText("1 / 10");
+  await finishPlannedSession(page, "Would you like to continue with 10 extra questions?");
 });
