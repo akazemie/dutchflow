@@ -10,6 +10,7 @@ import {
   type LearnerPreferenceChanges,
   type LearnerPreferences,
 } from "@/learning/core/preferences";
+import { questionsForMinutes } from "@/learning/planning/session-budget";
 import { useLearningRuntime } from "@/features/runtime/learning-runtime-provider";
 import { useI18n } from "@/features/i18n/i18n-provider";
 
@@ -127,6 +128,9 @@ export function PreferencesForm() {
         <span>
           {t("settings.dailyTime")} <strong>{t("common.minutes", { minutes: preferences.dailyLearningMinutes })}</strong>
         </span>
+        <small>{t("settings.dailyQuestions", {
+          questions: questionsForMinutes(preferences.dailyLearningMinutes),
+        })}</small>
         <input
           max={60}
           min={5}

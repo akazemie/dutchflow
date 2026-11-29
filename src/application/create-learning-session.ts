@@ -3,6 +3,7 @@ import type { PreferencesRepository } from "@/application/ports/preferences-repo
 import type { ProgressRepository } from "@/application/ports/progress-repository";
 import type { ReviewScheduleRepository } from "@/application/ports/review-schedule-repository";
 import type { LearningModule } from "@/learning/contracts/module";
+import { ESTIMATED_MINUTES_PER_QUESTION } from "@/learning/planning/session-budget";
 import { getPreferences } from "./get-preferences";
 import { startSession, type PreparedLearningSession } from "./start-session";
 
@@ -57,7 +58,7 @@ export async function createLearningSession(
         moduleId: schedule.moduleId,
         itemId: schedule.itemId,
         focusId: schedule.focusId,
-        estimatedMinutes: 2,
+        estimatedMinutes: ESTIMATED_MINUTES_PER_QUESTION,
       })),
   }, {
     now: () => now,

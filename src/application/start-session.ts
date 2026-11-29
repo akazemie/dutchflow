@@ -5,6 +5,7 @@ import type { LearningSession } from "@/learning/core/session";
 import { createExerciseId } from "@/learning/core/create-exercise-id";
 import { chooseExerciseType } from "@/learning/exercises/choose-exercise-type";
 import { collapseMatchingCandidates, filterEligibleExerciseTypes } from "@/learning/planning/matching-candidates";
+import { ESTIMATED_MINUTES_PER_QUESTION, EXTRA_SESSION_MINUTES } from "@/learning/planning/session-budget";
 import { planSession, type SessionCandidate } from "@/learning/planning/session-planner";
 
 export interface PreparedLearningSession {
@@ -37,11 +38,11 @@ export async function startSession(input: {
 }): Promise<PreparedLearningSession> {
   const items = await input.module.loadItems({ level: input.preferences.level });
   const newItems: SessionCandidate[] = [];
-  const estimatedMinutes = input.estimatedMinutesPerExercise ?? 2;
+  const estimatedMinutes = input.estimatedMinutesPerExercise ?? ESTIMATED_MINUTES_PER_QUESTION;
   const remainingMinutes = input.preferences.dailyLearningMinutes - input.minutesSpentToday;
-  const dailyGoalReached = !input.extraSession && remainingMinutes < 2;
+  const dailyGoalReached = !input.extraSession && remainingMinutes < ESTIMATED_MINUTES_PER_QUESTION;
   const effectiveBudgetMinutes = input.extraSession
-    ? 5
+    ? EXTRA_SESSION_MINUTES
     : dailyGoalReached
       ? 0
       : Math.max(0, remainingMinutes);
