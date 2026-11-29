@@ -10,7 +10,7 @@ import {
   type LearnerPreferenceChanges,
   type LearnerPreferences,
 } from "@/learning/core/preferences";
-import { questionsForMinutes } from "@/learning/planning/session-budget";
+import { DEFAULT_MINUTES_PER_QUESTION, estimatedQuestionCount } from "@/learning/planning/session-budget";
 import { useLearningRuntime } from "@/features/runtime/learning-runtime-provider";
 import { useI18n } from "@/features/i18n/i18n-provider";
 
@@ -30,6 +30,7 @@ export function PreferencesForm() {
   const runtime = useLearningRuntime();
   const { t, setExplanationLanguage } = useI18n();
   const [preferences, setPreferences] = useState<LearnerPreferences | null>(null);
+  const [minutesPerQuestion, setMinutesPerQuestion] = useState(DEFAULT_MINUTES_PER_QUESTION);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -41,7 +42,11 @@ export function PreferencesForm() {
       if (!runtime) return;
       try {
         const loaded = await runtime.getPreferences();
-        if (isCurrent) setPreferences(loaded);
+        const estimatedMinutes = await runtime.getEstimatedMinutesPerQuestion();
+        if (isCurrent) {
+          setPreferences(loaded);
+          setMinutesPerQuestion(estimatedMinutes);
+        }
       } catch {
         if (isCurrent) setError(t("settings.error.load"));
       }
@@ -129,7 +134,7 @@ export function PreferencesForm() {
           {t("settings.dailyTime")} <strong>{t("common.minutes", { minutes: preferences.dailyLearningMinutes })}</strong>
         </span>
         <small>{t("settings.dailyQuestions", {
-          questions: questionsForMinutes(preferences.dailyLearningMinutes),
+          questions: estimatedQuestionCount(preferences.dailyLearningMinutes, minutesPerQuestion),
         })}</small>
         <input
           max={60}

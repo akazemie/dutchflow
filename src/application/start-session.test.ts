@@ -3,7 +3,14 @@ import { DEFAULT_PREFERENCE_VALUES, type LearnerPreferences } from "@/learning/c
 import type { SkillProgress } from "@/learning/core/progress";
 import type { LearningItem, LearningModule } from "@/learning/contracts/module";
 import { verbsModule } from "@/learning/modules/verbs/module";
+import { estimateMinutesByExerciseType } from "@/learning/planning/session-budget";
 import { startSession } from "./start-session";
+
+const testExerciseEstimates = {
+  ...estimateMinutesByExerciseType([]),
+  "typed-answer": 2,
+  matching: 6,
+};
 
 function prepareSession(
   input: Omit<Parameters<typeof startSession>[0], "learnerId" | "minutesSpentToday"> & {
@@ -181,6 +188,20 @@ describe("startSession", () => {
     expect(session.plan).toHaveLength(120);
   });
 
+  it("limits newly introduced skills to ten even with a large time budget", async () => {
+    const preferences: LearnerPreferences = {
+      id: "00000000-0000-4000-8000-000000000001",
+      learnerId: "00000000-0000-4000-8000-000000000001",
+      ...DEFAULT_PREFERENCE_VALUES,
+      dailyLearningMinutes: 60,
+      updatedAt: "2026-11-22T12:00:00.000Z",
+    };
+
+    const session = await prepareSession({ module: verbsModule, preferences, dueReviews: [] });
+
+    expect(session.plan).toHaveLength(10);
+  });
+
   it("uses listSkills instead of creating an exercise for every item and focus", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
@@ -218,6 +239,7 @@ describe("startSession", () => {
       dueReviews: [...fixture.otherDueReviews, ...fixture.verbDueReviews],
       knownSkillIds: fixture.knownSkillIds,
       skillProgress: fixture.skillProgress,
+      estimatedMinutesByExerciseType: testExerciseEstimates,
     });
 
     expect(session.plan.filter((candidate) => candidate.itemId === "verb:lopen")).not.toHaveLength(0);
@@ -240,6 +262,7 @@ describe("startSession", () => {
       dueReviews: [...fixture.verbDueReviews, ...fixture.otherDueReviews],
       knownSkillIds: fixture.knownSkillIds,
       skillProgress: fixture.skillProgress,
+      estimatedMinutesByExerciseType: testExerciseEstimates,
     });
 
     expect(session.plan).toHaveLength(3);
@@ -294,6 +317,10 @@ describe("startSession", () => {
       dueReviews: fixture.dueReviews(itemId),
       knownSkillIds: fixture.knownSkillIds,
       skillProgress: fixture.skillProgress,
+      estimatedMinutesByExerciseType: {
+        ...estimateMinutesByExerciseType([]),
+        matching: 1.5,
+      },
     });
 
     expect(session.plan).toEqual([
@@ -311,7 +338,7 @@ describe("startSession", () => {
     });
   });
 
-  it("treats less than one question of remaining time as goal reached", async () => {
+  it("marks the goal reached when remaining time cannot fit a candidate", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -326,11 +353,24 @@ describe("startSession", () => {
       dueReviews: [],
       minutesSpentToday: 9.5,
     });
-    const belowBoundary = await prepareSession({
+    const goalReached = await prepareSession({
       module: verbsModule,
       preferences,
       dueReviews: [],
-      minutesSpentToday: 9.501,
+      minutesSpentToday: 10,
+    });
+    const belowCheapestEstimate = await prepareSession({
+      module: verbsModule,
+      preferences,
+      dueReviews: [],
+      minutesSpentToday: 9.7,
+    });
+    const extraAfterNoFit = await prepareSession({
+      module: verbsModule,
+      preferences,
+      dueReviews: [],
+      minutesSpentToday: 9.7,
+      extraSession: true,
     });
 
     expect(atBoundary).toMatchObject({
@@ -338,14 +378,20 @@ describe("startSession", () => {
       effectiveBudgetMinutes: 0.5,
     });
     expect(atBoundary.plan).toHaveLength(1);
-    expect(belowBoundary).toMatchObject({
+    expect(goalReached).toMatchObject({
       dailyGoalReached: true,
       effectiveBudgetMinutes: 0,
       plan: [],
     });
+    expect(belowCheapestEstimate).toMatchObject({
+      dailyGoalReached: true,
+      plan: [],
+    });
+    expect(extraAfterNoFit.dailyGoalReached).toBe(false);
+    expect(extraAfterNoFit.plan).toHaveLength(10);
   });
 
-  it("plans ten questions in an extra session and never selects matching", async () => {
+  it("plans ten questions without a daily time budget only after the daily goal", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -368,14 +414,36 @@ describe("startSession", () => {
       extraSession: true,
     });
 
-    expect(session.effectiveBudgetMinutes).toBe(5);
+    expect(session.effectiveBudgetMinutes).toBe(0);
     expect(session.dailyGoalReached).toBe(false);
     expect(session.plan).toHaveLength(10);
     expect(session.plan.some((candidate) => candidate.exerciseType === "matching")).toBe(false);
     expect(session.plan.reduce((total, candidate) => total + candidate.estimatedMinutes, 0)).toBe(5);
   });
 
-  it("does not offer matching when its triple estimate exceeds the daily budget", async () => {
+  it("treats a requested extra session as normal planning when daily time remains", async () => {
+    const preferences: LearnerPreferences = {
+      id: "00000000-0000-4000-8000-000000000001",
+      learnerId: "00000000-0000-4000-8000-000000000001",
+      ...DEFAULT_PREFERENCE_VALUES,
+      dailyLearningMinutes: 10,
+      updatedAt: "2026-11-22T12:00:00.000Z",
+    };
+
+    const session = await prepareSession({
+      module: verbsModule,
+      preferences,
+      dueReviews: [],
+      minutesSpentToday: 0,
+      extraSession: true,
+    });
+
+    expect(session.dailyGoalReached).toBe(false);
+    expect(session.effectiveBudgetMinutes).toBe(10);
+    expect(session.plan).toHaveLength(10);
+  });
+
+  it("does not offer matching when its type-specific estimate exceeds the daily budget", async () => {
     const preferences: LearnerPreferences = {
       id: "00000000-0000-4000-8000-000000000001",
       learnerId: "00000000-0000-4000-8000-000000000001",
@@ -421,6 +489,7 @@ describe("startSession", () => {
       })),
       knownSkillIds: skills.map((skill) => skill.skillId),
       skillProgress,
+      estimatedMinutesByExerciseType: testExerciseEstimates,
     });
 
     expect(session.plan.length).toBeGreaterThan(0);

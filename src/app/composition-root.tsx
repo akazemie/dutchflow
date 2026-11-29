@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { getPreferences } from "@/application/get-preferences";
-import { createLearningSession } from "@/application/create-learning-session";
+import { createLearningSession, getEstimatedMinutesPerQuestion } from "@/application/create-learning-session";
 import { submitAnswer } from "@/application/submit-answer";
 import { updatePreferences } from "@/application/update-preferences";
 import type { LearningRuntime } from "@/application/learning-runtime";
@@ -36,6 +36,7 @@ function createLearningRuntime(): LearningRuntime {
     loadLearningModule,
     getPreferences: () => getPreferences(LOCAL_LEARNER_ID, { preferences }),
     updatePreferences: (changes) => updatePreferences(LOCAL_LEARNER_ID, changes, { preferences }),
+    getEstimatedMinutesPerQuestion: () => getEstimatedMinutesPerQuestion(LOCAL_LEARNER_ID, attempts),
     getProgress: () => progress.listByLearner(LOCAL_LEARNER_ID),
     getDueReviews: () => reviewSchedules.listDue(LOCAL_LEARNER_ID, new Date().toISOString()),
     exportData: () => exportLearnerData(LOCAL_LEARNER_ID, { data: learnerData }),
